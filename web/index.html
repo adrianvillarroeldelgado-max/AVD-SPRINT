@@ -162,6 +162,15 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
 .kino-ph img{display:block;width:100%;height:auto}
 .kino-ph figcaption{display:flex;flex-direction:column;gap:6px;padding:8px;color:#E3EBF1;font-size:.85rem}
 .kchip{display:inline-flex;gap:2px;align-items:center}
+.undo-bar{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:5px;box-shadow:0 4px 16px rgba(0,0,0,.18)}
+.undo-bar button{min-height:38px;border:0;border-radius:99px;padding:0 14px;background:var(--surface-2);color:var(--ink);font:600 .9rem var(--f-body,inherit);cursor:pointer}
+.undo-bar button:disabled{opacity:.35;cursor:default}
+.pcl-stage{position:relative;margin-top:10px;background:#000;border-radius:10px;overflow:hidden;touch-action:none}
+.pcl-stage video{display:block;width:100%;height:auto}
+.pcl-stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.pcl-time{position:absolute;left:10px;bottom:34px;font-family:var(--f-display);font-weight:700;font-size:3rem;line-height:1;color:#fff;text-shadow:0 2px 6px #000;font-variant-numeric:tabular-nums;pointer-events:none}
+.pcl-time.done{color:#2BD67B}
+.pcl-stat{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;background:rgba(11,17,23,.75);color:#E3EBF1;font:500 .8rem var(--f-mono);pointer-events:none}
 .report{display:grid;gap:18px}
 .report h4{font-family:var(--f-display);font-size:1.15rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--lane);margin:0 0 8px}
 .report section{display:grid;gap:10px;padding-top:14px;border-top:1px solid var(--line)}
@@ -176,8 +185,8 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
 .big-time{font-family:var(--f-display);font-size:3.2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .big-time small{font-size:1.1rem;color:var(--muted);font-weight:500}
 
-#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,140%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:8px;font-size:.9rem;max-width:min(92vw,520px);transition:transform .25s;z-index:50;pointer-events:none}
-#toast.show{transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom,0px));transform:translate(-50%,140%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:8px;font-size:.9rem;max-width:min(92vw,520px);transition:transform .25s,opacity .25s;opacity:0;z-index:50;pointer-events:none}
+#toast.show{transform:translate(-50%,0);opacity:1}
 @media (prefers-reduced-motion: reduce){#toast,.progress i{transition:none}}
 @media (max-width:560px){.brand small{display:none}.ath-pick{flex:1 1 100%}.ath-pick select{max-width:none;flex:1}}
 </style>
@@ -442,8 +451,8 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
 <!-- ================= 3. FOTOCÉLULA ================= -->
 <section class="view" id="v-pc" data-view="pc" hidden>
   <div class="view-head">
-    <h2>Fotocélula por vídeo</h2>
-    <p>La cámara actúa como una fotocélula: una línea vertical detecta el primer cuadro en que cualquier parte del cuerpo la cruza, a la ida y al regreso, con la precisión de los fps de grabación (4,2 ms a 240 fps).</p>
+    <h2>Fotocélula</h2>
+    <p>La cámara actúa como una fotocélula: una línea vertical detecta el instante en que cualquier parte del cuerpo la cruza, a la ida y al regreso. Úsala <b>en vivo</b> con la cámara normal, como Photo Finish, o analiza un vídeo grabado.</p>
   </div>
   <div class="card">
     <div class="grid">
@@ -458,7 +467,33 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
       <label class="f" for="pc-c-dist">Distancia total (m)<input id="pc-c-dist" type="number" value="20" step="0.1"></label>
     </div>
   </div>
+  <div class="card" id="pcl-card">
+    <h3>Fotocélula en vivo <span class="pill alto">como Photo Finish</span></h3>
+    <p class="small muted">Sin cámara lenta: la cámara normal (30–60 fps) vigila la línea y cronometra en el momento en que la primera parte del cuerpo la cruza, con ajuste entre cuadros. Coloca el teléfono fijo, de lado al recorrido, y toca la imagen para mover la línea.</p>
+    <div class="grid">
+      <label class="f" for="pcl-lines">Líneas
+        <select id="pcl-lines"><option value="1">Una línea (ida y vuelta, cruces sucesivos)</option><option value="2">Dos líneas en la imagen (inicio y final)</option></select></label>
+      <label class="f" for="pcl-start">Inicio del tiempo
+        <select id="pcl-start"><option value="line">Al cruzar la línea de inicio</option><option value="touch">Al tocar «Salida»</option><option value="count">Cuenta regresiva 3-2-1 con pitido</option></select></label>
+      <label class="f" for="pcl-cam">Cámara<select id="pcl-cam"><option value="">Trasera</option></select></label>
+    </div>
+    <div class="pcl-stage" id="pcl-stage" hidden>
+      <video id="pcl-video" playsinline muted autoplay></video>
+      <canvas id="pcl-ov" aria-label="Vista de la cámara con la línea de la fotocélula. Toca para mover la línea."></canvas>
+      <div class="pcl-time" id="pcl-time" aria-live="off">0.000</div>
+      <div class="pcl-stat" id="pcl-stat"></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" id="pcl-open">Abrir cámara</button>
+      <button class="btn lane" id="pcl-arm" disabled>Listo · esperar cruce</button>
+      <button class="btn" id="pcl-go" hidden>Salida</button>
+      <button class="btn" id="pcl-reset" disabled>Repetir</button>
+      <button class="btn sm" id="pcl-close" disabled>Cerrar cámara</button>
+    </div>
+    <div id="pcl-res"></div>
+  </div>
   <div class="card">
+    <h3>Desde un vídeo</h3>
     <div id="pc-vt"></div>
     <p class="small muted">Toca o arrastra sobre el vídeo para colocar la línea de la fotocélula. Empieza el análisis en un cuadro en el que la línea esté despejada.</p>
     <div class="grid">
@@ -540,6 +575,7 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<div class="undo-bar" id="undo-bar" role="toolbar" aria-label="Deshacer y rehacer"><button id="undo-b" type="button" disabled title="Deshacer (Ctrl+Z)">↶ Deshacer</button><button id="redo-b" type="button" disabled title="Rehacer (Ctrl+Y)">↷ Rehacer</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -595,7 +631,7 @@ function addHistory(rec){rec.id=uid();rec.athleteId=currentId;rec.date=new Date(
 
 /* ===================== pestañas ===================== */
 const TABS=['ath','fv','par','bio','pc','prog'];
-function showTab(t){if(!TABS.includes(t))t='ath';TABS.forEach(x=>{$('#v-'+x).hidden=x!==t;$('#t-'+x).setAttribute('aria-selected',x===t);});if(t==='fv'&&fvLast)drawFVCharts(fvLast);if(t==='prog')renderProgress();if(t==='fv')fvdInfo();const tb=$('#t-'+t);const nav=tb.parentElement;nav.scrollLeft=tb.offsetLeft-nav.clientWidth/2+tb.clientWidth/2;}
+let showTab=function(t){if(!TABS.includes(t))t='ath';TABS.forEach(x=>{$('#v-'+x).hidden=x!==t;$('#t-'+x).setAttribute('aria-selected',x===t);});if(t==='fv'&&fvLast)drawFVCharts(fvLast);if(t==='prog')renderProgress();if(t==='fv')fvdInfo();const tb=$('#t-'+t);const nav=tb.parentElement;nav.scrollLeft=tb.offsetLeft-nav.clientWidth/2+tb.clientWidth/2;}
 $$('.tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.tab;showTab(b.dataset.tab);}));
 window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
@@ -1472,6 +1508,175 @@ function pcRender(){const T=pcTest(),rows=pcRows(),el=$('#pc-res');const last=ro
   $('#pc-pdf').addEventListener('click',()=>makePDF(['pc']));
   $('#pc-xlsx').addEventListener('click',()=>makeXLSX(['pc']));
   const sv=$('#pc-save');if(sv)sv.addEventListener('click',()=>{const s=T.cod?+$('#pc-sprint').value:null;addHistory({type:'pc',test:T.name,sum:{total,dist:T.dist,v:T.dist&&total?T.dist/total:null,cod:s>0?total-s:null,fps:pcVT.capFps},rows:rows.map(r=>({label:r.label,t:r.t,part:r.part}))});});}
+
+/* ===================== FOTOCÉLULA EN VIVO (como Photo Finish) =====================
+   Cada cuadro de la cámara se compara con el fondo aprendido de la franja de cada línea. El cruce es el instante en que
+   el borde delantero del cuerpo (al 50 % del contraste) toca la línea; se interpola entre el cuadro anterior y el actual
+   con la hora real de captura de cada cuadro, así que no hace falta cámara lenta. */
+const PCL={stream:null,lines:[0.5,0.75],sel:0,state:'off',t0:null,events:[],det:[],fpsM:0,lastT:null,raf:0,AW:320,cv:null,cx:null,ac:null};
+function pclBeep(f=1500,d=0.12){try{PCL.ac=PCL.ac||new (window.AudioContext||window.webkitAudioContext)();const a=PCL.ac,o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(0.25,a.currentTime);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+d);o.start();o.stop(a.currentTime+d);}catch(e){}try{navigator.vibrate&&navigator.vibrate(60);}catch(e){}}
+function pclNLines(){return +$('#pcl-lines').value;}
+function pclMode(){return $('#pcl-start').value;}
+/* qué línea debe dar el próximo cruce */
+function pclLineFor(k){if(pclNLines()===1)return 0;return pclMode()==='line'&&k===0?0:1;}
+function pclNeed(){if(pclNLines()===2)return pclMode()==='line'?2:1;const T=pcTest();const n=T.labels.length||2;return pclMode()==='line'?n:Math.max(1,n-(T.start==='line'?1:0));}
+function pclLabels(){if(pclNLines()===2)return pclMode()==='line'?['Inicio (línea roja)','Final (línea amarilla)']:['Final (línea amarilla)'];const T=pcTest();let L=T.labels.length?T.labels.slice():['Inicio','Final'];if(pclMode()!=='line'&&T.start==='line')L=L.slice(1);return L;}
+class PclDet{constructor(i){this.i=i;this.bgN=0;this.warm=[];this.bg=null;this.sig=null;this.prev=[];this.active=false;this.clr=0;this.pending=null;this.last=-1e9;}
+  geom(W,H){const lx=PCL.lines[this.i],half=Math.max(0.1,22/W);this.x0=Math.max(0,Math.floor((lx-half)*W));this.x1=Math.min(W-1,Math.ceil((lx+half)*W));this.w=this.x1-this.x0+1;
+    this.y0=Math.floor(pc.top*H);this.y1=Math.min(H-1,Math.ceil(pc.bot*H));this.h=this.y1-this.y0+1;this.LXf=lx*W-this.x0-0.5;this.N=this.w*this.h;}
+  reset(){this.warm=[];this.bg=null;this.active=false;this.pending=null;this.prev=[];}
+  /* devuelve la ocupación por columna (tramo vertical más largo de cuerpo) */
+  step(img){const d=img.data,N=this.N,w=this.w,h=this.h;
+    if(!this.bg){this.warm.push(Uint8ClampedArray.from(d));if(this.warm.length<10)return null;
+      this.bg=new Float32Array(N*3);this.sig=new Float32Array(N);const K=this.warm.length,tmp=new Float32Array(K);
+      for(let i=0;i<N;i++){for(let c=0;c<3;c++){for(let k=0;k<K;k++)tmp[k]=this.warm[k][i*4+c];tmp.sort();this.bg[i*3+c]=tmp[K>>1];}
+        for(let k=0;k<K;k++){const j=i*4;tmp[k]=Math.abs(this.warm[k][j]-this.bg[i*3])+Math.abs(this.warm[k][j+1]-this.bg[i*3+1])+Math.abs(this.warm[k][j+2]-this.bg[i*3+2]);}tmp.sort();this.sig[i]=Math.max(2,tmp[K>>1]*1.5);}
+      this.warm=null;return null;}
+    // ganancia (parpadeo de luces / exposición automática)
+    const R=[];for(let i=0;i<N;i+=3){const b=this.bg[i*3]+this.bg[i*3+1]+this.bg[i*3+2],c=d[i*4]+d[i*4+1]+d[i*4+2];if(b>60&&b<720&&c>30)R.push(c/b);}R.sort((a,b)=>a-b);const g=R.length>20?R[R.length>>1]:1;
+    const k=7.6-0.55*pc.sens,m=this.m||(this.m=new Uint8Array(N)),dm=this.dm||(this.dm=new Float32Array(N));
+    for(let i=0,j=0;i<N;i++,j+=4){const bR=Math.min(255,this.bg[i*3]*g),bG=Math.min(255,this.bg[i*3+1]*g),bB=Math.min(255,this.bg[i*3+2]*g);
+      const dr=d[j]-bR,dg=d[j+1]-bG,db=d[j+2]-bB,v=Math.abs(dr)+Math.abs(dg)+Math.abs(db);dm[i]=v;const th=Math.max(26,k*this.sig[i]*g);
+      if(v<th){m[i]=0;continue;}
+      if(dr<0&&dg<0&&db<0&&bR>18&&bG>18&&bB>18){const rr=d[j]/bR,rg=d[j+1]/bG,rb=d[j+2]/bB,mn=(rr+rg+rb)/3;if(mn>0.3&&mn<0.92&&Math.abs(rr-mn)<0.08&&Math.abs(rg-mn)<0.08&&Math.abs(rb-mn)<0.08){m[i]=0;continue;}}m[i]=1;}
+    const col=new Uint16Array(w);
+    for(let x=0;x<w;x++){let run=0,best=0,gap=0;for(let y=0;y<h;y++){const i=y*w+x;let on=0;if(m[i]){let mx=0;for(let q=Math.max(0,x-3);q<=Math.min(w-1,x+3);q++)if(dm[y*w+q]>mx)mx=dm[y*w+q];on=dm[i]>=0.45*mx;}
+        if(on){run+=1+gap;gap=0;if(run>best)best=run;}else if(run>0&&gap<2&&m[i])gap++;else{run=0;gap=0;}}col[x]=best;}
+    // el fondo se adapta despacio donde no hay cuerpo (cambios de luz, sombras de nubes)
+    const busy=col.some(v=>v>=this.minRun());
+    if(!busy)for(let i=0,j=0;i<N;i++,j+=4){if(m[i])continue;const a=0.04;this.bg[i*3]+=a*(d[j]/g-this.bg[i*3]);this.bg[i*3+1]+=a*(d[j+1]/g-this.bg[i*3+1]);this.bg[i*3+2]+=a*(d[j+2]/g-this.bg[i*3+2]);}
+    return col;}
+  minRun(){return Math.max(4,Math.round(this.h*(0.10-pc.sens*0.007)));}
+  edge(col,sd){const mr=this.minRun(),w=this.w;if(sd>0){for(let x=w-1;x>=0;x--)if(col[x]>=mr)return x+0.5;}else{for(let x=0;x<w;x++)if(col[x]>=mr)return x-0.5;}return null;}
+  onLine(col){const mr=this.minRun(),a=clamp(Math.ceil(this.LXf-0.5),0,this.w-1),b=clamp(Math.floor(this.LXf+0.5),0,this.w-1);return col[a]>=mr||col[b]>=mr;}
+}
+function pclDraw(){const ov=$('#pcl-ov'),v=$('#pcl-video');if(!ov||!v.videoWidth)return;const r=v.getBoundingClientRect();const dpr=window.devicePixelRatio||1;
+  if(ov.width!==Math.round(r.width*dpr)){ov.width=Math.round(r.width*dpr);ov.height=Math.round(r.height*dpr);}const o=ov.getContext('2d'),W=ov.width,H=ov.height;o.clearRect(0,0,W,H);
+  o.fillStyle='rgba(0,0,0,.35)';o.fillRect(0,0,W,pc.top*H);o.fillRect(0,pc.bot*H,W,H-pc.bot*H);
+  const n=pclNLines();for(let i=0;i<n;i++){const x=PCL.lines[i]*W,hit=PCL.det[i]&&PCL.det[i].active;o.strokeStyle=hit?'#2BD67B':(i===0?'#FF4A50':'#FFC83D');o.lineWidth=3*dpr;o.setLineDash(i===PCL.sel?[]:[10*dpr,6*dpr]);
+    o.beginPath();o.moveTo(x,pc.top*H);o.lineTo(x,pc.bot*H);o.stroke();o.setLineDash([]);o.fillStyle=o.strokeStyle;o.font=`700 ${14*dpr}px "Barlow Condensed",sans-serif`;
+    o.fillText(n===1?'LÍNEA':(i===0?'INICIO':'FINAL'),Math.min(x+6*dpr,W-60*dpr),pc.top*H+18*dpr);}}
+function pclTick(){const el=$('#pcl-time');if(PCL.state==='run'&&PCL.t0!=null)el.textContent=((performance.now()-PCL.t0)/1000).toFixed(2);PCL.raf=requestAnimationFrame(pclTick);}
+function pclStat(s){$('#pcl-stat').textContent=s;}
+async function pclOpen(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return toast('Este navegador no permite usar la cámara.');
+  pclClose(true);const id=$('#pcl-cam').value;const base=id?{deviceId:{exact:id}}:{facingMode:{ideal:'environment'}};let s=null;
+  for(const t of[{frameRate:{ideal:120,min:50},width:{ideal:1280},height:{ideal:720}},{frameRate:{ideal:60},width:{ideal:1280},height:{ideal:720}},{}]){try{s=await navigator.mediaDevices.getUserMedia({audio:false,video:{...base,...t}});break;}catch(e){if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))return toast('Permite el uso de la cámara para la fotocélula en vivo.');}}
+  if(!s)return toast('No se pudo abrir la cámara.');PCL.stream=s;const v=$('#pcl-video');v.srcObject=s;$('#pcl-stage').hidden=false;try{await v.play();}catch(e){}
+  try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');if(ds.length>1&&$('#pcl-cam').options.length<=1)$('#pcl-cam').innerHTML='<option value="">Trasera</option>'+ds.map((d,i)=>`<option value="${d.deviceId}">${esc(d.label||'Cámara '+(i+1))}</option>`).join('');}catch(e){}
+  PCL.state='idle';$('#pcl-arm').disabled=false;$('#pcl-reset').disabled=false;$('#pcl-close').disabled=false;$('#pcl-open').textContent='Reabrir cámara';
+  const st=s.getVideoTracks()[0].getSettings();pclStat(`Cámara ${st.width||'?'}×${st.height||'?'} · ${st.frameRate?Math.round(st.frameRate):'?'} fps · coloca la línea y pulsa «Listo»`);
+  cancelAnimationFrame(PCL.raf);pclTick();pclLoop();}
+function pclClose(silent){PCL.state='off';cancelAnimationFrame(PCL.raf);if(PCL.stream){PCL.stream.getTracks().forEach(t=>t.stop());PCL.stream=null;}
+  if(!silent){$('#pcl-stage').hidden=true;$('#pcl-arm').disabled=true;$('#pcl-reset').disabled=true;$('#pcl-close').disabled=true;$('#pcl-go').hidden=true;$('#pcl-open').textContent='Abrir cámara';}}
+function pclArm(){const n=pclNLines();PCL.det=[];for(let i=0;i<n;i++)PCL.det.push(new PclDet(i));PCL.events=[];PCL.t0=null;PCL.state='learn';$('#pcl-time').textContent='0.000';$('#pcl-time').classList.remove('done');
+  pclStat('Aprendiendo el fondo… mantén la línea despejada');$('#pcl-go').hidden=pclMode()==='line';pclRender();}
+async function pclGo(){if(!['ready','learn'].includes(PCL.state))return;
+  if(pclMode()==='count'){$('#pcl-go').disabled=true;for(const n of[3,2,1]){$('#pcl-time').textContent=n;pclBeep(900,0.15);await new Promise(r=>setTimeout(r,1000));}$('#pcl-go').disabled=false;pclBeep(1900,0.35);}
+  else pclBeep(1900,0.2);PCL.t0=performance.now();PCL.state='run';pclStat('¡En marcha! esperando el cruce');}
+function pclLoop(){const v=$('#pcl-video');if(!PCL.stream)return;
+  const on=(now,meta)=>{if(!PCL.stream)return;try{pclFrame(v,meta&&meta.captureTime?meta.captureTime:(meta&&meta.expectedDisplayTime?meta.expectedDisplayTime-16:now));}catch(e){console.error(e);}
+    if('requestVideoFrameCallback' in v)v.requestVideoFrameCallback(on);else setTimeout(()=>on(performance.now()),8);};
+  if('requestVideoFrameCallback' in v)v.requestVideoFrameCallback(on);else on(performance.now());}
+function pclFrame(v,t){pclDraw();if(!v.videoWidth)return;
+  if(PCL.lastT!=null){const dt=t-PCL.lastT;if(dt>0&&dt<200)PCL.fpsM=PCL.fpsM?PCL.fpsM*0.9+(1000/dt)*0.1:1000/dt;}PCL.lastT=t;
+  if(!['learn','ready','run'].includes(PCL.state))return;
+  const W=PCL.AW,H=Math.round(v.videoHeight*W/v.videoWidth);if(!PCL.cv){PCL.cv=document.createElement('canvas');PCL.cx=PCL.cv.getContext('2d',{willReadFrequently:true});}
+  if(PCL.cv.width!==W||PCL.cv.height!==H){PCL.cv.width=W;PCL.cv.height=H;}PCL.cx.drawImage(v,0,0,W,H);
+  let learned=true;
+  PCL.det.forEach((D,i)=>{if(D.W!==W||D.H!==H||D.lx!==PCL.lines[i]){D.geom(W,H);D.W=W;D.H=H;D.lx=PCL.lines[i];D.reset();}
+    const col=D.step(PCL.cx.getImageData(D.x0,D.y0,D.w,D.h));if(!col){learned=false;return;}
+    const hit=D.onLine(col),prev=D.prev[D.prev.length-1];
+    // confirmar en el cuadro siguiente para no disparar con un destello
+    if(D.pending){const p=D.pending;D.pending=null;if(hit)pclCross(D,p.t,p.img);else D.active=false;}
+    else if(!D.active&&hit&&PCL.state!=='learn'){
+      if(PCL.state==='ready'&&pclMode()!=='line'){/* aún no hay salida: el cruce no cuenta */D.active=true;}
+      else if(pclLineFor(PCL.events.length)===i&&t-D.last>pc.minGap*1000){
+        let L=0,Rr=0;for(const c of D.prev)for(let x=0;x<D.w;x++)if(c[x]>=D.minRun()){if(x<D.LXf)L++;else Rr++;}const sd=L>=Rr?1:-1;
+        let tc=t;const e0=prev?D.edge(prev.col,sd):null,e1=D.edge(col,sd);
+        if(prev&&e0!=null&&e1!=null&&(D.LXf-e0)*sd>0&&(e1-D.LXf)*sd>=0&&(e1-e0)*sd>0)tc=prev.t+(D.LXf-e0)/(e1-e0)*(t-prev.t);
+        else if(prev&&e0==null)tc=(prev.t+t)/2;
+        D.active=true;D.clr=0;D.pending={t:tc,img:pclSnap(v,i)};}
+      else D.active=true;}
+    else if(D.active){if(hit)D.clr=0;else if(++D.clr>=2)D.active=false;}
+    D.prev.push({col,t});if(D.prev.length>4)D.prev.shift();});
+  if(PCL.state==='learn'&&learned){const busy=PCL.det.some(D=>D.prev.length&&D.onLine(D.prev[D.prev.length-1].col));
+    PCL.state='ready';PCL.det.forEach(D=>D.active=busy);
+    pclStat(busy?'⚠ Algo tapa la línea: despéjala para que detecte el cruce':(pclMode()==='line'?`Listo · ${Math.round(PCL.fpsM)} fps · esperando el cruce de la línea`:`Listo · ${Math.round(PCL.fpsM)} fps · pulsa «Salida»`));pclBeep(1200,0.08);}}
+function pclSnap(v,i){const W=120,H=160,c=document.createElement('canvas');c.width=W;c.height=H;const o=c.getContext('2d');const vw=v.videoWidth,vh=v.videoHeight;
+  const ch=vh*(pc.bot-pc.top),cw=ch*W/H,cx=PCL.lines[i]*vw;o.drawImage(v,cx-cw/2,vh*pc.top,cw,ch,0,0,W,H);o.strokeStyle='#FF4A50';o.lineWidth=2;o.beginPath();o.moveTo(W/2,0);o.lineTo(W/2,H);o.stroke();return c.toDataURL('image/jpeg',0.8);}
+function pclCross(D,t,img){D.last=t;const k=PCL.events.length;
+  if(PCL.state==='ready'&&pclMode()==='line'){PCL.t0=t;PCL.state='run';}
+  PCL.events.push({t,line:D.i,img});pclBeep(k===0&&pclMode()==='line'?1500:2100);
+  if(PCL.events.length>=pclNeed()){PCL.state='done';const tt=pclTimes();$('#pcl-time').textContent=tt[tt.length-1].t.toFixed(3);$('#pcl-time').classList.add('done');pclStat(`Terminado · ${Math.round(PCL.fpsM)} fps con ajuste entre cuadros`);}
+  else pclStat(`Cruce ${PCL.events.length} de ${pclNeed()} registrado`);
+  pclRender();}
+function pclTimes(){const L=pclLabels();return PCL.events.map((e,i)=>({label:L[i]||'Cruce '+(i+1),t:(e.t-PCL.t0)/1000,part:i?(e.t-PCL.events[i-1].t)/1000:(pclMode()==='line'?null:(e.t-PCL.t0)/1000),img:e.img,line:e.line}));}
+function pclRender(){const el=$('#pcl-res'),T=pcTest();if(!PCL.events.length){el.innerHTML=PCL.state==='off'?'':`<p class="small muted">${pclNeed()} cruce(s) para «${esc(T.name)}»: ${pclLabels().slice(0,pclNeed()).map(esc).join(' → ')}.</p>`;return;}
+  const R=pclTimes(),done=PCL.state==='done',total=done?R[R.length-1].t:null;
+  el.innerHTML=`<div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Imagen</th><th>Cruce</th><th class="n">Tiempo (s)</th><th class="n">Parcial (s)</th></tr></thead><tbody>
+  ${R.map(r=>`<tr><td><img class="thumb" src="${r.img}" alt="Cruce: ${esc(r.label)}"></td><td>${esc(r.label)}</td><td class="n">${r.t.toFixed(3)}</td><td class="n">${r.part!=null?r.part.toFixed(3):'—'}</td></tr>`).join('')}</tbody></table></div>
+  ${done&&T.dist?`<p class="mono">Velocidad media: ${fmt(T.dist/total,2)} m/s</p>`:''}
+  <div class="row"><button class="btn lane" id="pcl-save" ${done?'':'disabled'}>Guardar en el historial</button></div>`;
+  const sv=$('#pcl-save');if(sv)sv.addEventListener('click',()=>{const s=T.cod?lastSprintTime(T.cod):null;addHistory({type:'pc',test:T.name+' (en vivo)',sum:{total,dist:T.dist,v:T.dist&&total?T.dist/total:null,cod:s?total-s:null,fps:Math.round(PCL.fpsM)},rows:R.map(r=>({label:r.label,t:r.t,part:r.part}))});sv.disabled=true;});}
+$('#pcl-open').addEventListener('click',pclOpen);
+$('#pcl-close').addEventListener('click',()=>pclClose(false));
+$('#pcl-arm').addEventListener('click',pclArm);
+$('#pcl-reset').addEventListener('click',pclArm);
+$('#pcl-go').addEventListener('click',pclGo);
+$('#pcl-cam').addEventListener('change',()=>{if(PCL.stream)pclOpen();});
+const pclSync=()=>{const T=pcTest();$('#pcl-start').value=T.start==='line'?'line':'count';if(PCL.state!=='off')pclArm();else pclRender();};
+$('#pc-test').addEventListener('change',pclSync);
+$('#pcl-lines').addEventListener('change',()=>{if(PCL.state!=='off')pclArm();});
+$('#pcl-start').addEventListener('change',()=>{if(PCL.state!=='off')pclArm();});
+$('#pcl-ov').addEventListener('pointerdown',e=>{const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;const n=pclNLines();
+  let i=0;if(n===2)i=Math.abs(x-PCL.lines[0])<=Math.abs(x-PCL.lines[1])?0:1;PCL.sel=i;PCL.lines[i]=clamp(x,0.03,0.97);if(PCL.state!=='off'&&PCL.state!=='done')pclArm();pclDraw();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&PCL.stream)pclClose(false);});
+pclSync();
+
+/* ===================== DESHACER / REHACER Y RETROCESO =====================
+   Cada sección guarda una pila de estados. Cualquier cambio (colocar puntos, puertas, cruces, líneas, datos, borrar
+   una evaluación…) se puede deshacer y rehacer. El botón «atrás» del teléfono vuelve a la sección anterior y, si hay
+   una cámara o un análisis en marcha, primero lo detiene. */
+const UNDO={st:{},rd:{},busy:false,secStack:[]};
+const curSec=()=>TABS.find(t=>!$('#v-'+t).hidden)||'ath';
+function uInputs(sec){const o={};$$(`#v-${sec} input:not([type=file]):not([type=button]),#v-${sec} select,#v-${sec} textarea`).forEach(e=>{if(!e.id)return;o[e.id]=e.type==='checkbox'||e.type==='radio'?e.checked:e.value;});return o;}
+function uSetInputs(o){for(const id in o){const e=document.getElementById(id);if(!e)continue;if(e.type==='checkbox'||e.type==='radio')e.checked=o[id];else e.value=o[id];}}
+const USEC={
+  ath:{get:()=>({athletes,history,currentId}),set:s=>{athletes=s.athletes;history=s.history;currentId=s.currentId;persist();renderAthSel();renderAth();}},
+  fv:{get:()=>({fvDists,fvMarks,fvRefX}),set:s=>{fvDists=s.fvDists;fvMarks=s.fvMarks;fvRefX=s.fvRefX;buildTimeInputs(false);fvMarkUI();try{drawSetup();}catch(e){}fvVT.redraw();}},
+  par:{get:()=>({gates:fvG.gates,top:fvG.top,bot:fvG.bot,result:fvG.result}),set:s=>{fvG.gates=s.gates;fvG.top=s.top;fvG.bot=s.bot;fvG.result=s.result;gatesUI();parVT.redraw();}},
+  bio:{get:()=>({kf:bio.kf,kino:bio.kino,kSel:bio.kSel,calib:bio.calib,ab:bio.ab,contacts:bio.contacts,free:bio.free,dir:bio.dir}),
+       set:s=>{Object.assign(bio,s);bioUI();try{renderKChips();}catch(e){}bioVT.redraw();}},
+  pc:{get:()=>({cross:pc.cross,mstart:pc.mstart,lineX:pc.lineX,top:pc.top,bot:pc.bot,sens:pc.sens,minGap:pc.minGap,lines:PCL.lines}),
+      set:s=>{const{lines,...r}=s;Object.assign(pc,r);PCL.lines=lines;try{pcTestUI();}catch(e){}pcRender();pcVT.redraw();try{pclDraw();}catch(e){}}},
+  prog:null};
+function uSnap(sec){const S=USEC[sec];if(!S)return null;try{return JSON.stringify({s:S.get(),i:uInputs(sec)});}catch(e){return null;}}
+function uCheck(sec=curSec()){if(UNDO.busy||!USEC[sec])return;if(sec==='par'&&fvG.running||sec==='pc'&&pc.running||sec==='bio'&&bio.tracking)return;
+  const j=uSnap(sec);if(j==null)return;const st=UNDO.st[sec]||(UNDO.st[sec]=[]);if(st[st.length-1]===j)return;
+  st.push(j);if(st.length>60)st.shift();if(st.length>1)UNDO.rd[sec]=[];uBtns();}
+function uApply(sec,j){const o=JSON.parse(j);UNDO.busy=true;try{uSetInputs(o.i);USEC[sec].set(o.s);uSetInputs(o.i);}catch(e){console.error(e);}UNDO.busy=false;}
+function uUndo(){const sec=curSec(),st=UNDO.st[sec]||[];uCheck(sec);if(st.length<2)return toast('No hay nada más que deshacer en esta sección.');
+  const now=st.pop();(UNDO.rd[sec]=UNDO.rd[sec]||[]).push(now);uApply(sec,st[st.length-1]);uBtns();toast('Deshecho.');}
+function uRedo(){const sec=curSec(),rd=UNDO.rd[sec]||[];if(!rd.length)return toast('No hay nada que rehacer.');const j=rd.pop();(UNDO.st[sec]=UNDO.st[sec]||[]).push(j);uApply(sec,j);uBtns();toast('Rehecho.');}
+function uBtns(){const sec=curSec(),u=$('#undo-b'),r=$('#redo-b');if(!u)return;const ok=!!USEC[sec];$('#undo-bar').hidden=!ok;
+  u.disabled=!((UNDO.st[sec]||[]).length>1);r.disabled=!((UNDO.rd[sec]||[]).length);}
+let uT1=0,uT2=0;const uSoon=()=>{clearTimeout(uT1);clearTimeout(uT2);uT1=setTimeout(()=>uCheck(),120);uT2=setTimeout(()=>uCheck(),900);};
+['pointerup','change','keyup'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target&&e.target.closest&&e.target.closest('#undo-bar'))return;uSoon();},true));
+setInterval(()=>{if(!document.hidden)uCheck();},1500);
+$('#undo-b').addEventListener('click',uUndo);$('#redo-b').addEventListener('click',uRedo);
+document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;const k=e.key.toLowerCase();
+  if(k==='z'&&!e.shiftKey){e.preventDefault();uUndo();}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();uRedo();}});
+/* retroceso: botón atrás del teléfono o del navegador */
+window.avdBack=function(){
+  if(PCL.stream){pclClose(false);toast('Cámara de la fotocélula cerrada.');return true;}
+  if(fvG.running){fvG.running=false;toast('Análisis detenido.');return true;}
+  if(pc.running){pc.running=false;toast('Análisis detenido.');return true;}
+  if(bio.tracking){bio.tracking=false;toast('Seguimiento detenido.');return true;}
+  const s=UNDO.secStack;if(s.length>1){s.pop();const prev=s[s.length-1];UNDO.navBack=true;location.hash=prev;showTab(prev);return true;}
+  if(curSec()!=='ath'){UNDO.secStack=['ath'];location.hash='ath';showTab('ath');return true;}
+  return false;};
+const _showTab=showTab;showTab=function(t){_showTab(t);const sec=curSec(),s=UNDO.secStack;if(UNDO.navBack){UNDO.navBack=false;}else if(s[s.length-1]!==sec){s.push(sec);if(s.length>30)s.shift();}uCheck(sec);uBtns();};
+setTimeout(()=>{TABS.forEach(t=>{if(USEC[t])uCheck(t);});uBtns();},600);
 
 /* ===================== DEPORTISTAS ===================== */
 let editId=null;

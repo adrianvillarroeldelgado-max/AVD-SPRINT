@@ -127,8 +127,17 @@ class MainActivity : BaseActivity() {
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(START)
     }
 
+    private var lastBack = 0L
+
+    /** Atrás: primero la app web (cierra la cámara, detiene un análisis o vuelve a la sección anterior);
+     *  si ya está en el inicio, hay que pulsar dos veces para salir. */
     private fun goBack() {
-        if (web.canGoBack()) web.goBack() else finish()
+        web.evaluateJavascript("(window.avdBack&&window.avdBack())?'1':'0'") { r ->
+            if (r?.contains("1") == true) return@evaluateJavascript
+            val now = System.currentTimeMillis()
+            if (now - lastBack < 2000) finish()
+            else { lastBack = now; Toast.makeText(this, "Pulsa atrás otra vez para salir", Toast.LENGTH_SHORT).show() }
+        }
     }
 
     @Deprecated("Android 12 o anterior")
