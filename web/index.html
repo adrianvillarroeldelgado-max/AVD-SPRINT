@@ -157,6 +157,11 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
 .thumb{width:72px;height:96px;object-fit:cover;border-radius:4px;background:#000;display:block}
 .kino-out{overflow-x:auto;border-radius:8px;background:#0B1117}
 .kino-out img{display:block;max-width:none;height:auto}
+.kino-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kino-ph{margin:0;min-width:0;background:#0B1117;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.kino-ph img{display:block;width:100%;height:auto}
+.kino-ph figcaption{display:flex;flex-direction:column;gap:6px;padding:8px;color:#E3EBF1;font-size:.85rem}
+.kchip{display:inline-flex;gap:2px;align-items:center}
 .report{display:grid;gap:18px}
 .report h4{font-family:var(--f-display);font-size:1.15rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--lane);margin:0 0 8px}
 .report section{display:grid;gap:10px;padding-top:14px;border-top:1px solid var(--line)}
@@ -425,9 +430,10 @@ tr.avg td{font-weight:600;background:var(--surface-2)}
         <select id="bio-kpos"></select></label>
       <button class="btn sm" id="bio-kassign">Asignar cuadro actual</button>
       <button class="btn primary sm" id="bio-kbuild">Generar kinograma</button>
-      <button class="btn sm" id="bio-kdl" disabled>Descargar PNG</button>
     </div>
+    <p class="small muted" style="margin:8px 0 4px">Fases: marca las que quieres incluir. Toca el cuadro para ir a él o ✕ para quitarla.</p>
     <div class="chips" id="bio-kchips"></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm" id="bio-kdlall" disabled>Guardar cada fase (una imagen por fase)</button><button class="btn sm" id="bio-kdl" disabled>Guardar kinograma completo</button></div>
     <div id="bio-kout"></div>
   </div>
   <div class="row"><button class="btn lane" id="bio-save">Guardar análisis en el historial</button><button class="btn primary" id="bio-pdf">Informe PDF de biomecánica</button><button class="btn" id="bio-xlsx">Excel de biomecánica</button></div>
@@ -1145,7 +1151,7 @@ const CUES={to:'Rodilla de impulso casi extendida sin bloqueo; muslo libre adela
   strike:'La pierna libre baja activamente hacia atrás; evitar extender la rodilla por delante del cuerpo.',
   td:'Pie lo más cerca posible bajo la cadera; tibia cercana a la vertical; rodillas próximas entre sí.',
   fs:'Cadera alta, rodilla de apoyo estable (≈140–150°), talón libre cerca del glúteo y pie libre por encima de la rodilla de apoyo.'};
-const bio={kf:{},dir:1,mode:'skel',free:[],tmp:[],calib:{A:null,B:null},ab:{fa:null,fb:null},contacts:[],kino:{},drag:null,tracking:false,kinoCanvas:null};
+const bio={kf:{},dir:1,mode:'skel',free:[],tmp:[],calib:{A:null,B:null},ab:{fa:null,fb:null},contacts:[],kino:{},kSel:{},drag:null,tracking:false,kinoCanvas:null};
 const ppm=()=>{const{A,B}=bio.calib,d=+$('#bio-abdist').value;return A&&B&&d>0?Math.hypot(B[0]-A[0],B[1]-A[1])/d:null;};
 function ang3(a,b,c){const v1=[a[0]-b[0],a[1]-b[1]],v2=[c[0]-b[0],c[1]-b[1]];const d=(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2));return Math.acos(clamp(d,-1,1))*180/Math.PI;}
 const deg=r=>r*180/Math.PI;
@@ -1299,9 +1305,14 @@ function renderContacts(){const rows=contactRows();if(!rows.length){$('#bio-cont
 
 /* kinograma */
 $('#bio-kpos').innerHTML=KPOS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
-$('#bio-kassign').addEventListener('click',()=>{if(!bioVT.nFrames)return toast('Carga un vídeo primero.');const k=$('#bio-kpos').value;bio.kino[k]=bioVT.frame;
+$('#bio-kassign').addEventListener('click',()=>{if(!bioVT.nFrames)return toast('Carga un vídeo primero.');const k=$('#bio-kpos').value;bio.kino[k]=bioVT.frame;bio.kSel[k]=true;
   const i=KPOS.findIndex(x=>x[0]===k);if(i<KPOS.length-1)$('#bio-kpos').value=KPOS[i+1][0];if(!bio.kf[bioVT.frame])toast('Asignado. Coloca también el esqueleto en este cuadro para ver sus ángulos.');bioUI();});
-function renderKChips(){$('#bio-kchips').innerHTML=KPOS.map(([k,n])=>bio.kino[k]!=null?`<button class="chip on" data-g="${bio.kino[k]}">${n} · ${bio.kino[k]}</button>`:`<span class="chip">${n} · —</span>`).join('');$$('#bio-kchips [data-g]').forEach(b=>b.addEventListener('click',()=>bioVT.goto(+b.dataset.g)));}
+/* cada fase: casilla para incluirla, su cuadro (toca para ir) y quitar */
+function renderKChips(){$('#bio-kchips').innerHTML=KPOS.map(([k,n])=>{const f=bio.kino[k];if(f==null)return`<span class="chip" title="Sin cuadro asignado">${n} · —</span>`;
+    return`<span class="kchip"><label class="chip${bio.kSel[k]!==false?' on':''}" for="ksel-${k}"><input type="checkbox" id="ksel-${k}" data-ks="${k}"${bio.kSel[k]!==false?' checked':''}> ${n}</label><button class="chip" data-g="${f}" title="Ir al cuadro">cuadro ${f}</button><button class="chip" data-kx="${k}" aria-label="Quitar ${n}">✕</button></span>`;}).join('');
+  $$('#bio-kchips [data-g]').forEach(b=>b.addEventListener('click',()=>bioVT.goto(+b.dataset.g)));
+  $$('#bio-kchips [data-ks]').forEach(c=>c.addEventListener('change',()=>{bio.kSel[c.dataset.ks]=c.checked;renderKChips();}));
+  $$('#bio-kchips [data-kx]').forEach(b=>b.addEventListener('click',()=>{delete bio.kino[b.dataset.kx];delete bio.kSel[b.dataset.kx];renderKChips();bioVT.redraw();}));}
 function kinoFlags(k,a){const f=[];if(!a)return f;const st=a.apoyo||'D',sw=st==='D'?'I':'D';
   if(k==='td'){if(a['dpie'+st]!=null&&a['dpie'+st]>0.40)f.push(`Pie ${fmt(a['dpie'+st],2)} m por delante de la cadera: posible sobrezancada.`);if(a['tibia'+st]!=null&&a['tibia'+st]>10)f.push(`Tibia inclinada ${fmt(a['tibia'+st],0)}° hacia delante al aterrizar: aterrizaje por delante del cuerpo.`);}
   if(k==='mvp'&&a.sep!=null&&a.sep<70)f.push(`Separación de muslos de ${fmt(a.sep,0)}°: reducida para máxima velocidad.`);
@@ -1309,25 +1320,44 @@ function kinoFlags(k,a){const f=[];if(!a)return f;const st=a.apoyo||'D',sw=st===
   if(k==='to'&&a['rodilla'+st]!=null&&a['rodilla'+st]>175)f.push('Rodilla de impulso bloqueada en el despegue.');
   if(k==='strike'&&a['rodilla'+sw]!=null&&a['rodilla'+sw]>165)f.push('La pierna libre llega casi extendida por delante: riesgo de frenado.');
   if(a.tronco!=null&&k!=='to'&&a.tronco<-5)f.push(`Tronco inclinado hacia atrás (${fmt(a.tronco,0)}°).`);return f;}
-$('#bio-kbuild').addEventListener('click',async()=>{const list=KPOS.filter(([k])=>bio.kino[k]!=null);if(!list.length)return toast('Asigna al menos una posición a un cuadro.');
-  const vt=bioVT,back=vt.frame,PW=260,PH=380,HD=46,gap=8;const out=document.createElement('canvas');out.width=list.length*PW+(list.length+1)*gap;out.height=PH+HD+gap*2;
-  const o=out.getContext('2d');o.fillStyle='#0B1117';o.fillRect(0,0,out.width,out.height);const rows=[];
-  for(let i=0;i<list.length;i++){const[k,name]=list[i],f=bio.kino[k];await vt.seek(f);const p=bio.kf[f];
-    let x0=0,y0=0,x1=vt.w,y1=vt.h;if(p){const xs=Object.values(p).map(q=>q[0]),ys=Object.values(p).map(q=>q[1]);x0=Math.min(...xs);x1=Math.max(...xs);y0=Math.min(...ys);y1=Math.max(...ys);}
-    let ch=(y1-y0)*1.35,cw=ch*PW/PH;if(cw<(x1-x0)*1.3){cw=(x1-x0)*1.3;ch=cw*PH/PW;}const cx=(x0+x1)/2,cy=(y0+y1)/2;const sx=cx-cw/2,sy=cy-ch/2,sc=PW/cw;
-    const ox=gap+i*(PW+gap),oy=gap+HD;o.save();o.beginPath();o.rect(ox,oy,PW,PH);o.clip();o.fillStyle='#000';o.fillRect(ox,oy,PW,PH);o.drawImage(vt.raw,sx,sy,cw,ch,ox,oy,PW,PH);
-    if(p)drawSkel(o,p,0.75,q=>[ox+(q[0]-sx)*sc,oy+(q[1]-sy)*sc],true);o.restore();
-    o.fillStyle='#FF4A50';o.fillRect(ox,gap,PW,4);o.fillStyle='#E3EBF1';o.font='700 20px "Barlow Condensed",sans-serif';o.fillText(name.toUpperCase(),ox,gap+26);
-    o.fillStyle='#8DA1B1';o.font='500 12px "IBM Plex Mono",monospace';o.fillText(`cuadro ${f} · t ${vt.time(f).toFixed(3)} s`,ox,gap+42);
-    const a=computeAngles(p,bio.dir,ppm());rows.push({k,name,f,a,flags:kinoFlags(k,a)});}
-  await vt.seek(back);bio.kinoCanvas=out;bio.kinoRows=rows;bio.kinoAthlete=currentId;$('#bio-kdl').disabled=false;
+/* imagen de una fase en alta resolución: título, vídeo recortado con el esqueleto y sus ángulos al pie */
+function kinoPhase(vt,k,name,f,p,a){const PW=540,PH=790,HD=96,FT=110,c=document.createElement('canvas');c.width=PW;c.height=HD+PH+FT;const o=c.getContext('2d');
+  o.fillStyle='#0B1117';o.fillRect(0,0,c.width,c.height);
+  let x0=0,y0=0,x1=vt.w,y1=vt.h;if(p){const xs=Object.values(p).map(q=>q[0]),ys=Object.values(p).map(q=>q[1]);x0=Math.min(...xs);x1=Math.max(...xs);y0=Math.min(...ys);y1=Math.max(...ys);}
+  let ch=(y1-y0)*1.35,cw=ch*PW/PH;if(cw<(x1-x0)*1.3){cw=(x1-x0)*1.3;ch=cw*PH/PW;}if(!p){cw=vt.w;ch=cw*PH/PW;if(ch>vt.h){ch=vt.h;cw=ch*PW/PH;}}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,sx=cx-cw/2,sy=cy-ch/2,sc=PW/cw;
+  o.save();o.beginPath();o.rect(0,HD,PW,PH);o.clip();o.fillStyle='#000';o.fillRect(0,HD,PW,PH);o.drawImage(vt.raw,sx,sy,cw,ch,0,HD,PW,PH);
+  if(p)drawSkel(o,p,1.5,q=>[(q[0]-sx)*sc,HD+(q[1]-sy)*sc],true);o.restore();
+  o.fillStyle='#FF4A50';o.fillRect(0,0,PW,8);o.fillStyle='#E3EBF1';o.font='700 40px "Barlow Condensed",sans-serif';o.fillText(name.toUpperCase(),18,54);
+  o.fillStyle='#8DA1B1';o.font='500 20px "IBM Plex Mono",monospace';o.fillText(`${cur().name} · cuadro ${f} · t ${vt.time(f).toFixed(3)} s`,18,84);
+  const A=key=>a&&a[key]!=null?fmt(a[key],0)+'°':'—',st=a&&a.apoyo||'D',sw=st==='D'?'I':'D';
+  o.fillStyle='#E3EBF1';o.font='600 22px "Barlow",sans-serif';
+  o.fillText(`Tronco ${A('tronco')}   ·   Separación muslos ${A('sep')}`,18,HD+PH+38);
+  o.fillText(`Rodilla apoyo/libre ${A('rodilla'+st)} / ${A('rodilla'+sw)}   ·   Tibia ${A('tibia'+st)}`,18,HD+PH+72);
+  o.fillStyle='#8DA1B1';o.font='500 16px "IBM Plex Mono",monospace';o.fillText('AVD SPRINT',PW-118,HD+PH+100);
+  return c;}
+const kinoName=(k,ext='png')=>`kinograma_${cur().name.replace(/[^\wÁÉÍÓÚÑáéíóúñ-]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'')}_${(KPOS.find(x=>x[0]===k)||[k,k])[1].split(' (')[0].replace(/\s+/g,'_')}.${ext}`;
+const saveCanvas=(cv,name)=>new Promise(res=>cv.toBlob(async b=>{if(b)await saveFile(name,b);res();},'image/png'));
+$('#bio-kbuild').addEventListener('click',async()=>{const list=KPOS.filter(([k])=>bio.kino[k]!=null&&bio.kSel[k]!==false);
+  if(!list.length)return toast(Object.keys(bio.kino).length?'Marca al menos una fase para incluirla.':'Asigna al menos una fase a un cuadro.');
+  const vt=bioVT,back=vt.frame,rows=[],phases=[];
+  for(const[k,name]of list){const f=bio.kino[k];await vt.seek(f);const p=bio.kf[f];const a=computeAngles(p,bio.dir,ppm());
+    phases.push({k,name,f,canvas:kinoPhase(vt,k,name,f,p,a)});rows.push({k,name,f,a,flags:kinoFlags(k,a)});}
+  await vt.seek(back);
+  // kinograma completo: las fases elegidas una al lado de la otra
+  const gap=10,ph0=phases[0].canvas,sw=300,sh=Math.round(sw*ph0.height/ph0.width),out=document.createElement('canvas');out.width=phases.length*sw+(phases.length+1)*gap;out.height=sh+2*gap;
+  const o=out.getContext('2d');o.fillStyle='#0B1117';o.fillRect(0,0,out.width,out.height);phases.forEach((q,i)=>o.drawImage(q.canvas,gap+i*(sw+gap),gap,sw,sh));
+  bio.kinoCanvas=out;bio.kinoPhases=phases;bio.kinoRows=rows;bio.kinoAthlete=currentId;$('#bio-kdl').disabled=false;$('#bio-kdlall').disabled=false;
   const A=(a,key)=>a&&a[key]!=null?fmt(a[key],0)+'°':'—';
-  $('#bio-kout').innerHTML=`<div class="kino-out"><img src="${out.toDataURL('image/png')}" alt="Kinograma de ${list.length} posiciones" style="width:${out.width}px"></div>
+  $('#bio-kout').innerHTML=`<p class="small muted">Toca <b>Guardar imagen</b> en la fase que quieras, o <b>Guardar cada fase</b> para todas por separado.</p>
+  <div class="kino-grid">${phases.map((q,i)=>`<figure class="kino-ph"><img src="${q.canvas.toDataURL('image/png')}" alt="${esc(q.name)}, cuadro ${q.f}"><figcaption><span>${esc(q.name)}</span><button class="btn sm" data-ksave="${i}">Guardar imagen</button></figcaption></figure>`).join('')}</div>
   <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Posición</th><th>Apoyo</th><th class="n">Tronco</th><th class="n">Cadera apoyo/libre</th><th class="n">Rodilla apoyo/libre</th><th class="n">Tibia apoyo</th><th class="n">Separación</th><th class="n">Pie–cadera</th></tr></thead><tbody>
   ${rows.map(r=>{const a=r.a,st=a&&a.apoyo||'D',sw=st==='D'?'I':'D';return`<tr><td>${r.name}</td><td>${a?(st==='D'?'Der.':'Izq.'):'—'}</td><td class="n">${A(a,'tronco')}</td><td class="n">${A(a,'cadera'+st)} / ${A(a,'cadera'+sw)}</td><td class="n">${A(a,'rodilla'+st)} / ${A(a,'rodilla'+sw)}</td><td class="n">${A(a,'tibia'+st)}</td><td class="n">${A(a,'sep')}</td><td class="n">${a&&a['dpie'+st]!=null?fmt(a['dpie'+st],2)+' m':'—'}</td></tr>`;}).join('')}</tbody></table></div>
   <div class="advice" style="margin-top:12px">${rows.map(r=>`<div><h3>${r.name}</h3><ul><li class="muted">${CUES[r.k]}</li>${r.flags.map(x=>`<li><span class="pill bajo">Revisar</span> ${x}</li>`).join('')||'<li><span class="pill alto">Sin alertas</span> Ningún valor fuera de las pautas automáticas.</li>'}</ul></div>`).join('')}</div>
-  <p class="small muted">Pautas orientativas para la técnica de sprint en máxima velocidad; en aceleración el tronco y la tibia van más inclinados de forma natural.</p>`;});
-$('#bio-kdl').addEventListener('click',()=>{if(!bio.kinoCanvas)return;bio.kinoCanvas.toBlob(b=>b&&saveFile(`kinograma_${cur().name.replace(/\s+/g,'_')}.png`,b),'image/png');});
+  <p class="small muted">Pautas orientativas para la técnica de sprint en máxima velocidad; en aceleración el tronco y la tibia van más inclinados de forma natural.</p>`;
+  $$('#bio-kout [data-ksave]').forEach(b=>b.addEventListener('click',()=>{const q=bio.kinoPhases[+b.dataset.ksave];saveCanvas(q.canvas,kinoName(q.k));}));});
+$('#bio-kdlall').addEventListener('click',async()=>{if(!bio.kinoPhases)return;for(const q of bio.kinoPhases)await saveCanvas(q.canvas,kinoName(q.k));toast(bio.kinoPhases.length+' imágenes guardadas, una por fase.');});
+$('#bio-kdl').addEventListener('click',()=>{if(!bio.kinoCanvas)return;saveCanvas(bio.kinoCanvas,`kinograma_${cur().name.replace(/\s+/g,'_')}_completo.png`);});
 $('#bio-save').addEventListener('click',()=>{const rows=contactRows();const avg=k=>{const v=rows.map(r=>r[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
   const{fa,fb}=bio.ab;const vab=fa!=null&&fb!=null&&fb!==fa?(+$('#bio-abdist').value)/(Math.abs(ATH.realT(bioVT,fb)-ATH.realT(bioVT,fa))):null;
   if(!rows.length&&vab==null&&!bio.kinoRows)return toast('No hay datos que guardar todavía.');
